@@ -105,3 +105,24 @@ During the Agentic Trading Contest:
 | Minimize Ethereum moves | Only if APY > 5% | Gas costs reduce competition ROI |
 | Track rebalance volume | Yes | Counts toward $1,000 competition threshold |
 | Maintain $100+ balance | Always | Required for participation prize |
+
+## Session Risk Controls (Full Parameter Reference)
+
+| Control | Default | Config Key | Description |
+|---------|---------|-----------|-------------|
+| Max daily rebalances | 5 | `MAX_DAILY_REBALANCES` | Prevents over-trading |
+| Session stop loss | 10% of portfolio | `SESSION_STOP_USD` | Hard stop — pause all activity |
+| Session loss limit | 5% of portfolio | `SESSION_LOSS_LIMIT_USD` | Soft pause — require manual resume |
+| Min rebalance amount | $100 | `MIN_REBALANCE_AMOUNT` | Below this, gas eats benefit |
+| Max single rebalance | 90% of position | `MAX_REBALANCE_RATIO` | Keep 10% buffer |
+| Cooldown between rebalances | 60 minutes | `REBALANCE_COOLDOWN_SEC` | Prevent rapid-fire trading |
+| Session paused | False | `SESSION_PAUSED` | Manual pause flag |
+| Scan interval | 3600s | `SCAN_INTERVAL_SEC` | Time between full scans |
+| Dashboard port | 3250 | `DASHBOARD_PORT` | Web UI port |
+
+### Session Stop Behavior
+
+When session stop is triggered:
+1. Stop all automated activity
+2. Notify user: "⚠️ Session stop triggered. Daily rebalance limit reached / loss limit hit."
+3. Require manual `config.SESSION_PAUSED = False` to resume

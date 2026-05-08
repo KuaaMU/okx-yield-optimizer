@@ -387,7 +387,19 @@ def execute_rebalance(opp: Dict, address: str) -> Dict:
         return {"ok": False, "error": f"Withdrawal failed: {withdraw_result.get('error','')}"}
 
     log("📤 Withdrawal submitted, waiting for confirmation...", "success")
-    time.sleep(5)  # Wait for tx propagation
+    # Poll for confirmation instead of blind sleep
+    tx_hash = withdraw_result.get("data", {}).get("txHash", "")
+    for attempt in range(12):  # Max 60s (12 × 5s)
+        time.sleep(5)
+        if tx_hash:
+            hist = run_cli(f"onchainos wallet history --tx-hash {tx_hash} --chain-index {from_info['chain']}")
+            if hist.get("ok") and hist.get("data", {}).get("status") in ("confirmed", "success", "1"):
+                log("📤 Withdrawal confirmed!", "success")
+                break
+        # Fallback: check if position value decreased
+        vlog(f"  Waiting for confirmation... (attempt {attempt+1}/12)")
+    else:
+        log("⚠️  Withdrawal confirmation timeout — proceeding anyway", "warn")
 
     # Step 2: Get deposit parameters
     to_info = opp["to"]

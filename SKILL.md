@@ -2,20 +2,35 @@
 name: okx-yield-optimizer
 description: >
   Cross-protocol stablecoin yield scanner and auto-rebalancer for Agentic Wallet.
-  Scans USDC/USDT/DAI lending APY across Aave, Morpho, Compound, and other protocols,
-  compares with user's current positions, recommends migrations when APY improvement
-  exceeds threshold, and executes rebalance (withdraw → deposit) via onchainOS CLI.
-  Runtime file: optimizer.py (includes Web Dashboard http://localhost:3250)
-  Config file: config.py (hot-reload)
-  Triggers: 'optimize yield', 'best stablecoin APY', 'yield optimizer', 'auto rebalance',
-  'find better yield', 'move my stables to higher APY', '稳定币收益优化', '最高APY',
-  '自动调仓', '收益对比', '哪里存USDC利息最高', '帮我找更好的收益', 'yield farming optimizer',
-  'compare DeFi yields', 'stablecoin farming', 'maximize my yield', 'rebalance my DeFi'.
-  Do NOT use for: single-protocol operations like 'deposit to Aave' (use okx-dapp-discovery);
-  DEX swaps (use okx-dex-swap); viewing positions only (use okx-defi-portfolio);
-  token prices (use okx-dex-market); competition (use okx-growth-competition).
-version: "1.1.0"
-updated: 2026-05-07
+  Scans USDC/USDT/DAI lending APY across 20+ protocols, compares with current positions,
+  recommends migrations when APY improvement exceeds threshold, and executes rebalance.
+version: "1.2.0"
+updated: 2026-05-09
+triggers:
+  - optimize yield
+  - best stablecoin APY
+  - yield optimizer
+  - auto rebalance
+  - find better yield
+  - move my stables to higher APY
+  - yield farming optimizer
+  - compare DeFi yields
+  - stablecoin farming
+  - maximize my yield
+  - rebalance my DeFi
+  - 稳定币收益优化
+  - 最高APY
+  - 自动调仓
+  - 收益对比
+  - 哪里存USDC利息最高
+  - 帮我找更好的收益
+exclusions:
+  - single-protocol operations like 'deposit to Aave' → use okx-dapp-discovery
+  - DEX swaps → use okx-dex-swap
+  - viewing positions only → use okx-defi-portfolio
+  - token prices → use okx-dex-market
+  - competition status → use okx-growth-competition
+  - buying/selling individual tokens → use okx-dex-swap
 ---
 
 # Yield Optimizer v1.1 — Cross-Protocol Stablecoin Yield Scanner & Auto-Rebalancer
@@ -180,6 +195,14 @@ NEVER execute if `DRY_RUN = True` or session loss limit reached.
 
 **2-step flow**: `defi redeem` (withdraw) → wait confirmation → `defi prepare` → `defi deposit`. Execute in order. If any step fails, STOP.
 
+**Cross-chain rebalance** (when source ≠ target chain):
+1. Withdraw on source chain: `defi redeem --chain <source>`
+2. Bridge tokens: use `onchainos swap` with cross-chain route, or OKX DEX bridge
+3. Deposit on target chain: `defi deposit --chain <target>`
+4. If bridge unavailable: inform user "Cross-chain bridge from {source} to {target} not available. Consider manual bridge or same-chain rebalance."
+
+Fallback: if cross-chain swap fails, recommend same-chain alternatives only.
+
 ### Step 6 — Track and Report
 
 Log to `optimizer_log.json`: timestamp, old/new protocol+APY, amount, tx hashes, estimated annual improvement.
@@ -188,14 +211,7 @@ Log to `optimizer_log.json`: timestamp, old/new protocol+APY, amount, tx hashes,
 
 ## Session Risk Control
 
-| Control | Default | Config Key | Description |
-|---------|---------|-----------|-------------|
-| Max daily rebalances | 5 | `MAX_DAILY_REBALANCES` | Prevents over-trading |
-| Session stop loss | 10% of portfolio | `SESSION_STOP_USD` | Hard stop — pause all activity |
-| Session loss limit | 5% of portfolio | `SESSION_LOSS_LIMIT_USD` | Soft pause — require manual resume |
-| Min rebalance amount | $100 | `MIN_REBALANCE_AMOUNT` | Below this, gas eats benefit |
-| Max single rebalance | 90% of position | `MAX_REBALANCE_RATIO` | Keep 10% buffer |
-| Cooldown between rebalances | 60 minutes | `REBALANCE_COOLDOWN_SEC` | Prevent rapid-fire trading |
+6 controls: daily rebalance cap (5), session stop loss (10%), loss limit (5%), min amount ($100), max ratio (90%), cooldown (60min). Full parameter table in `references/rebalance-rules.md`.
 
 **When session stop is triggered:**
 1. Stop all automated activity
@@ -339,6 +355,21 @@ Agent: Found 3 current positions:
 Rebalance #1 and #2 are recommended. #3 is not worth it (DAI position too small for Ethereum gas).
 
 Which would you like to execute?
+```
+
+### Example 3: Rejected Request — "帮我存 1 ETH 到 Aave"
+
+```
+User: 帮我存 1 ETH 到 Aave
+
+Agent: This request is for a single-protocol deposit operation.
+The Yield Optimizer skill is designed for cross-protocol yield comparison and rebalancing.
+
+For single-protocol deposits, please use the Aave plugin directly:
+→ okx-dapp-discovery: 'deposit 1 ETH to Aave'
+
+If you'd like, I can first scan all ETH lending rates across protocols
+to find the best yield before depositing. Would you like me to do that?
 ```
 
 ---

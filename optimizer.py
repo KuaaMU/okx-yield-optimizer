@@ -37,6 +37,25 @@ from pathlib import Path
 from collections import defaultdict
 
 # ═══════════════════════════════════════════════════════════════
+# CHAIN NAME MAPPING
+# ═══════════════════════════════════════════════════════════════
+
+CHAIN_NAMES = {
+    "1": "Ethereum", "56": "BSC", "137": "Polygon", "250": "Fantom",
+    "8453": "Base", "42161": "Arbitrum", "10": "Optimism", "43114": "Avalanche",
+    "196": "X Layer", "501": "Solana", "324": "zkSync", "59144": "Linea",
+    "534352": "Scroll", "81457": "Blast", "146": "Sonic", "784": "Sui",
+    "1088": "Metis", "5000": "Mantle", "130": "Unichain", "1329": "Sei",
+    "25": "Cronos", "33139": "ApeChain", "34443": "Mode",
+}
+
+
+def chain_name(chain_id: str) -> str:
+    """Convert chain ID to human-readable name."""
+    return CHAIN_NAMES.get(str(chain_id), str(chain_id))
+
+
+# ═══════════════════════════════════════════════════════════════
 # CONFIG HOT-RELOAD
 # ═══════════════════════════════════════════════════════════════
 
@@ -851,7 +870,7 @@ def _print_scan_report(results: Dict) -> None:
         print(f"  {'-'*4} {'-'*20} {'-'*12} {'-'*10} {'-'*12}")
         for i, y in enumerate(yields[:10], 1):
             print(
-                f"  {i:<4} {y['platform']:<20} {y['chain']:<12} "
+                f"  {i:<4} {y['platform']:<20} {chain_name(y['chain']):<12} "
                 f"{y['apy']:.2f}%{'':<5} {format_tvl(y.get('tvl', '0')):<12}"
             )
 
@@ -862,7 +881,7 @@ def _print_scan_report(results: Dict) -> None:
         print(f"  {'-'*20} {'-'*12} {'-'*10} {'-'*10} {'-'*12}")
         for p in positions:
             print(
-                f"  {p['platform']:<20} {p['chain']:<12} {p['tokenSymbol']:<10} "
+                f"  {p['platform']:<20} {chain_name(p['chain']):<12} {p['tokenSymbol']:<10} "
                 f"{p['apy']:.2f}%{'':<5} ${p['coinUsdValue']:,.2f}"
             )
 

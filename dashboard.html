@@ -198,10 +198,12 @@ function fmtTVL(v) {
 
 // APY class
 function apyClass(v) {
-  if (v >= 5) return 'apy apy-high';
-  if (v >= 2) return 'apy apy-mid';
-  return 'apy apy-low';
+  if (v >= 5) return 'apy-high';
+  if (v >= 3) return 'apy-mid';
+  return 'apy-low';
 }
+const CHAIN_MAP = {'1':'Ethereum','56':'BSC','137':'Polygon','8453':'Base','42161':'Arbitrum','10':'Optimism','43114':'Avalanche','196':'X Layer','501':'Solana','324':'zkSync','59144':'Linea','534352':'Scroll','81457':'Blast','146':'Sonic','784':'Sui','1088':'Metis','5000':'Mantle','130':'Unichain','1329':'Sei','25':'Cronos'};
+function chainName(id) { return CHAIN_MAP[String(id)] || String(id); }
 
 // Format uptime
 function fmtUptime(s) {
@@ -239,7 +241,7 @@ function renderYields() {
     <tr>
       <td>${i+1}</td>
       <td><strong>${y.platform || '—'}</strong></td>
-      <td>${y.chain || '—'}</td>
+      <td>${chainName(y.chain) || '—'}</td>
       <td class="${apyClass(y.apy)}">${(y.apy||0).toFixed(2)}%</td>
       <td>${fmtTVL(y.tvl)}</td>
       <td class="safety-ok">✅</td>
@@ -265,7 +267,7 @@ function renderPositions(positions) {
       : '<span style="color:var(--text-dim)">Optimal</span>';
     return `<tr>
       <td><strong>${p.platform||'—'}</strong></td>
-      <td>${p.chain||'—'}</td>
+      <td>${chainName(p.chain)||'—'}</td>
       <td>${token}</td>
       <td class="${apyClass(p.apy||0)}">${(p.apy||0).toFixed(2)}%</td>
       <td>$${(p.coinUsdValue||0).toLocaleString(undefined,{minimumFractionDigits:2})}</td>

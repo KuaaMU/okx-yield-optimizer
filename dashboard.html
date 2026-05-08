@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Yield Optimizer Dashboard</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0d1117;--card:#161b22;--border:#30363d;--text:#e6edf3;
+  --text-dim:#8b949e;--accent:#58a6ff;--green:#3fb950;--yellow:#d29922;
+  --red:#f85149;--purple:#bc8cff;
+}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;
+  background:var(--bg);color:var(--text);line-height:1.5;padding:16px;max-width:1400px;margin:0 auto}
+h1{font-size:1.5rem;font-weight:600;display:flex;align-items:center;gap:8px}
+h2{font-size:1.1rem;font-weight:600;margin-bottom:12px;color:var(--text)}
+.header{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border);margin-bottom:16px}
+.badge{display:inline-block;padding:2px 10px;border-radius:12px;font-size:.75rem;font-weight:600}
+.badge-scan{background:#1f6feb33;color:var(--accent);border:1px solid var(--accent)}
+.badge-auto{background:#2ea04333;color:var(--green);border:1px solid var(--green)}
+.badge-full{background:#f8514933;color:var(--red);border:1px solid var(--red)}
+.badge-paused{background:#d2992233;color:var(--yellow);border:1px solid var(--yellow)}
+.status-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:4px}
+.status-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
+.status-dot.off{background:var(--red)}
+.stats-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px}
+.stat-card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px 16px}
+.stat-label{font-size:.75rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px}
+.stat-value{font-size:1.3rem;font-weight:700;margin-top:2px}
+.tabs{display:flex;gap:4px;margin-bottom:16px}
+.tab{padding:6px 16px;border-radius:6px;border:1px solid var(--border);background:transparent;
+  color:var(--text-dim);cursor:pointer;font-size:.85rem;transition:.15s}
+.tab:hover{border-color:var(--accent);color:var(--text)}
+.tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:16px;margin-bottom:16px}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th{text-align:left;padding:8px 12px;color:var(--text-dim);font-weight:500;border-bottom:1px solid var(--border);font-size:.75rem;text-transform:uppercase;letter-spacing:.5px}
+td{padding:8px 12px;border-bottom:1px solid var(--border)}
+tr:last-child td{border-bottom:none}
+tr:hover{background:#1c2128}
+.apy{font-weight:600}
+.apy-high{color:var(--green)}
+.apy-mid{color:var(--yellow)}
+.apy-low{color:var(--text-dim)}
+.safety-ok{color:var(--green)}
+.safety-warn{color:var(--yellow)}
+.rec-card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:16px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.rec-card.strong{border-color:var(--green);background:#2ea04310}
+.rec-info{flex:1;min-width:200px}
+.rec-flow{font-size:1rem;font-weight:600;margin-bottom:4px}
+.rec-flow .arrow{color:var(--accent);margin:0 6px}
+.rec-stats{display:flex;gap:16px;flex-wrap:wrap;font-size:.8rem;color:var(--text-dim)}
+.rec-stats span{display:flex;align-items:center;gap:4px}
+.rec-stats .val{color:var(--text);font-weight:600}
+.btn{padding:8px 20px;border-radius:6px;border:none;font-size:.85rem;font-weight:600;cursor:pointer;transition:.15s}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{background:#4090e0}
+.btn-primary:disabled{opacity:.5;cursor:not-allowed}
+.history-item{padding:12px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;font-size:.85rem}
+.history-item:last-child{border-bottom:none}
+.history-flow{font-weight:600}
+.history-time{color:var(--text-dim);font-size:.8rem}
+.history-stats{color:var(--text-dim);font-size:.8rem}
+.empty{color:var(--text-dim);text-align:center;padding:32px;font-size:.9rem}
+.connecting{text-align:center;padding:60px;color:var(--text-dim)}
+.connecting .spinner{display:inline-block;width:24px;height:24px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite;margin-bottom:12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast{position:fixed;bottom:20px;right:20px;padding:12px 20px;border-radius:8px;font-size:.85rem;
+  background:var(--card);border:1px solid var(--border);color:var(--text);opacity:0;transition:.3s;z-index:100}
+.toast.show{opacity:1}
+.toast.error{border-color:var(--red);color:var(--red)}
+.toast.success{border-color:var(--green);color:var(--green)}
+.config-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.config-item{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:.85rem}
+.config-key{color:var(--text-dim)}
+.config-val{font-weight:600}
+.footer{text-align:center;padding:20px 0;color:var(--text-dim);font-size:.75rem;border-top:1px solid var(--border);margin-top:20px}
+@media(max-width:768px){
+  .stats-bar{grid-template-columns:1fr 1fr}
+  .rec-card{flex-direction:column;align-items:flex-start}
+  table{font-size:.75rem}
+  td,th{padding:6px 8px}
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📈 Yield Optimizer</h1>
+  <div>
+    <span class="status-dot on" id="statusDot"></span>
+    <span class="badge badge-scan" id="modeBadge">Connecting...</span>
+  </div>
+</div>
+
+<div class="stats-bar">
+  <div class="stat-card">
+    <div class="stat-label">Last Scan</div>
+    <div class="stat-value" id="lastScan">—</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Scan Count</div>
+    <div class="stat-value" id="scanCount">0</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Positions</div>
+    <div class="stat-value" id="posCount">0</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Opportunities</div>
+    <div class="stat-value" id="oppCount">0</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Daily Rebalances</div>
+    <div class="stat-value" id="dailyRebal">0 / 5</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Uptime</div>
+    <div class="stat-value" id="uptime">—</div>
+  </div>
+</div>
+
+<!-- Yield Scanner -->
+<div class="card">
+  <h2>🔍 Yield Scanner</h2>
+  <div class="tabs" id="tokenTabs"></div>
+  <table>
+    <thead><tr><th>#</th><th>Protocol</th><th>Chain</th><th>APY</th><th>TVL</th><th>Safety</th></tr></thead>
+    <tbody id="yieldTable"><tr><td colspan="6" class="empty">Waiting for first scan...</td></tr></tbody>
+  </table>
+</div>
+
+<!-- Current Positions -->
+<div class="card">
+  <h2>📋 Current Positions</h2>
+  <table>
+    <thead><tr><th>Protocol</th><th>Chain</th><th>Token</th><th>APY</th><th>Value</th><th>Best Alt APY</th></tr></thead>
+    <tbody id="posTable"><tr><td colspan="6" class="empty">No positions found</td></tr></tbody>
+  </table>
+</div>
+
+<!-- Rebalance Opportunities -->
+<div class="card">
+  <h2>🔄 Rebalance Opportunities</h2>
+  <div id="recList"><div class="empty">No opportunities — all positions optimal or below threshold</div></div>
+</div>
+
+<!-- Rebalance History -->
+<div class="card">
+  <h2>📜 Rebalance History</h2>
+  <div id="historyList"><div class="empty">No rebalances yet</div></div>
+</div>
+
+<!-- Config -->
+<div class="card">
+  <h2>⚙️ Configuration</h2>
+  <div class="config-grid" id="configGrid"><div class="empty">Loading...</div></div>
+</div>
+
+<div class="footer">Yield Optimizer v1.1 — OKX Agentic Wallet Skill | Dashboard auto-refreshes every 30s</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = '';
+let activeToken = '';
+let scanData = {};
+let recData = [];
+
+// Fetch helpers
+async function fetchJSON(endpoint) {
+  try {
+    const r = await fetch(API + endpoint);
+    if (!r.ok) throw new Error(r.statusText);
+    return await r.json();
+  } catch (e) {
+    return null;
+  }
+}
+
+// Toast
+function showToast(msg, type = '') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + type;
+  setTimeout(() => t.className = 'toast', 3000);
+}
+
+// Format TVL
+function fmtTVL(v) {
+  const n = parseFloat(v) || 0;
+  if (n >= 1e9) return '$' + (n/1e9).toFixed(1) + 'B';
+  if (n >= 1e6) return '$' + (n/1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return '$' + (n/1e3).toFixed(1) + 'K';
+  return '$' + n.toFixed(0);
+}
+
+// APY class
+function apyClass(v) {
+  if (v >= 5) return 'apy apy-high';
+  if (v >= 2) return 'apy apy-mid';
+  return 'apy apy-low';
+}
+
+// Format uptime
+function fmtUptime(s) {
+  if (s < 60) return s + 's';
+  if (s < 3600) return Math.floor(s/60) + 'm';
+  const h = Math.floor(s/3600);
+  const m = Math.floor((s%3600)/60);
+  return h + 'h ' + m + 'm';
+}
+
+// Render token tabs
+function renderTabs(tokens) {
+  const container = document.getElementById('tokenTabs');
+  if (!tokens || tokens.length === 0) return;
+  container.innerHTML = '';
+  tokens.forEach((t, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'tab' + (i === 0 && !activeToken ? ' active' : (activeToken === t ? ' active' : ''));
+    btn.textContent = t;
+    btn.onclick = () => { activeToken = t; renderTabs(tokens); renderYields(); };
+    container.appendChild(btn);
+  });
+  if (!activeToken && tokens.length > 0) activeToken = tokens[0];
+}
+
+// Render yields table
+function renderYields() {
+  const tbody = document.getElementById('yieldTable');
+  const yields = scanData[activeToken] || [];
+  if (yields.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">No ' + activeToken + ' yields found</td></tr>';
+    return;
+  }
+  tbody.innerHTML = yields.map((y, i) => `
+    <tr>
+      <td>${i+1}</td>
+      <td><strong>${y.platform || '—'}</strong></td>
+      <td>${y.chain || '—'}</td>
+      <td class="${apyClass(y.apy)}">${(y.apy||0).toFixed(2)}%</td>
+      <td>${fmtTVL(y.tvl)}</td>
+      <td class="safety-ok">✅</td>
+    </tr>
+  `).join('');
+}
+
+// Render positions
+function renderPositions(positions) {
+  const tbody = document.getElementById('posTable');
+  document.getElementById('posCount').textContent = (positions||[]).length;
+  if (!positions || positions.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">No DeFi positions found</td></tr>';
+    return;
+  }
+  // Find best alt APY for each position
+  tbody.innerHTML = positions.map(p => {
+    const token = p.tokenSymbol || '';
+    const yields = scanData[token] || [];
+    const bestAlt = yields.find(y => y.platform !== p.platform && y.apy > (p.apy||0));
+    const altText = bestAlt
+      ? `<span class="apy apy-high">${bestAlt.platform} ${bestAlt.apy.toFixed(2)}%</span>`
+      : '<span style="color:var(--text-dim)">Optimal</span>';
+    return `<tr>
+      <td><strong>${p.platform||'—'}</strong></td>
+      <td>${p.chain||'—'}</td>
+      <td>${token}</td>
+      <td class="${apyClass(p.apy||0)}">${(p.apy||0).toFixed(2)}%</td>
+      <td>$${(p.coinUsdValue||0).toLocaleString(undefined,{minimumFractionDigits:2})}</td>
+      <td>${altText}</td>
+    </tr>`;
+  }).join('');
+}
+
+// Render recommendations
+function renderRecommendations(recs) {
+  recData = recs || [];
+  const container = document.getElementById('recList');
+  document.getElementById('oppCount').textContent = recData.length;
+  if (recData.length === 0) {
+    container.innerHTML = '<div class="empty">No opportunities — all positions optimal or below threshold</div>';
+    return;
+  }
+  container.innerHTML = recData.map((r, i) => {
+    const strong = r.benefit.net_annual_benefit >= 10;
+    return `<div class="rec-card ${strong ? 'strong' : ''}">
+      <div class="rec-info">
+        <div class="rec-flow">${r.from.platform} <span class="arrow">→</span> ${r.to.platform}</div>
+        <div class="rec-stats">
+          <span>APY: <span class="val">+${r.benefit.apy_improvement.toFixed(2)}%</span></span>
+          <span>Extra/yr: <span class="val">$${r.benefit.extra_yield_usd.toFixed(2)}</span></span>
+          <span>Gas: <span class="val">$${r.benefit.gas_cost.toFixed(2)}</span></span>
+          <span>Net: <span class="val" style="color:${r.benefit.net_annual_benefit>0?'var(--green)':'var(--red)'}">$${r.benefit.net_annual_benefit.toFixed(2)}/yr</span></span>
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="executeRebalance(${i})" id="rebalBtn${i}">Execute</button>
+    </div>`;
+  }).join('');
+}
+
+// Execute rebalance
+async function executeRebalance(idx) {
+  const r = recData[idx];
+  if (!r) return;
+  const btn = document.getElementById('rebalBtn' + idx);
+  btn.disabled = true;
+  btn.textContent = 'Executing...';
+  try {
+    const resp = await fetch(API + '/api/rebalance', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({from_id: r.from.investmentId, to_id: r.to.investmentId, amount: r.from.value})
+    });
+    const data = await resp.json();
+    if (data.ok) {
+      showToast(data.dry_run ? '🧪 Dry run — no transaction executed' : '✅ Rebalance executed!', 'success');
+      refreshAll();
+    } else {
+      showToast('❌ ' + (data.error || 'Failed'), 'error');
+    }
+  } catch(e) {
+    showToast('❌ Network error', 'error');
+  }
+  btn.disabled = false;
+  btn.textContent = 'Execute';
+}
+
+// Render history
+function renderHistory(history) {
+  const container = document.getElementById('historyList');
+  if (!history || history.length === 0) {
+    container.innerHTML = '<div class="empty">No rebalances yet</div>';
+    return;
+  }
+  container.innerHTML = history.slice().reverse().map(h => `
+    <div class="history-item">
+      <div>
+        <div class="history-flow">${h.from_platform||'—'} <span class="arrow" style="color:var(--accent)">→</span> ${h.to_platform||'—'}</div>
+        <div class="history-stats">
+          +${h.apy_improvement||0}% APY · $${h.amount||0} · Net $${h.net_annual_benefit||0}/yr
+        </div>
+      </div>
+      <div class="history-time">${h.timestamp ? new Date(h.timestamp).toLocaleString() : '—'}</div>
+    </div>
+  `).join('');
+}
+
+// Render config
+function renderConfig(cfg) {
+  const grid = document.getElementById('configGrid');
+  if (!cfg) { grid.innerHTML = '<div class="empty">Unable to load config</div>'; return; }
+  const entries = Object.entries(cfg);
+  grid.innerHTML = entries.map(([k,v]) => `
+    <div class="config-item">
+      <span class="config-key">${k}</span>
+      <span class="config-val">${Array.isArray(v) ? v.join(', ') : v}</span>
+    </div>
+  `).join('');
+}
+
+// Render status
+function renderStatus(st) {
+  if (!st) return;
+  const dot = document.getElementById('statusDot');
+  const badge = document.getElementById('modeBadge');
+  dot.className = 'status-dot ' + (st.running ? 'on' : 'off');
+  const modeClass = {'Scan-Only':'badge-scan','Auto-Rebalance':'badge-auto','Full Auto':'badge-full'}[st.mode] || 'badge-scan';
+  let modeText = st.mode;
+  if (st.paused) modeText += ' (PAUSED)';
+  badge.className = 'badge ' + (st.paused ? 'badge-paused' : modeClass);
+  badge.textContent = modeText;
+  document.getElementById('lastScan').textContent = st.last_scan || '—';
+  document.getElementById('scanCount').textContent = st.scan_count || 0;
+  document.getElementById('dailyRebal').textContent = (st.risk?.daily_rebalances||0) + ' / ' + (st.risk?.max_daily||5);
+  document.getElementById('uptime').textContent = fmtUptime(st.uptime||0);
+}
+
+// Refresh all data
+async function refreshAll() {
+  const [scans, positions, recs, cfg, history, status] = await Promise.all([
+    fetchJSON('/api/scan'),
+    fetchJSON('/api/positions'),
+    fetchJSON('/api/recommendations'),
+    fetchJSON('/api/config'),
+    fetchJSON('/api/history'),
+    fetchJSON('/api/status'),
+  ]);
+  if (scans) { scanData = scans; renderTabs(Object.keys(scans)); renderYields(); }
+  renderPositions(positions);
+  renderRecommendations(recs);
+  renderConfig(cfg);
+  renderHistory(history);
+  renderStatus(status);
+}
+
+// Init
+refreshAll();
+setInterval(refreshAll, 30000);
+</script>
+</body>
+</html>

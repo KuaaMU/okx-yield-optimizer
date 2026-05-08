@@ -5,6 +5,8 @@ description: >
   Scans USDC/USDT/DAI lending APY across Aave, Morpho, Compound, and other protocols,
   compares with user's current positions, recommends migrations when APY improvement
   exceeds threshold, and executes rebalance (withdraw → deposit) via onchainOS CLI.
+  Runtime file: optimizer.py (includes Web Dashboard http://localhost:3250)
+  Config file: config.py (hot-reload)
   Triggers: 'optimize yield', 'best stablecoin APY', 'yield optimizer', 'auto rebalance',
   'find better yield', 'move my stables to higher APY', '稳定币收益优化', '最高APY',
   '自动调仓', '收益对比', '哪里存USDC利息最高', '帮我找更好的收益', 'yield farming optimizer',
@@ -12,67 +14,199 @@ description: >
   Do NOT use for: single-protocol operations like 'deposit to Aave' (use okx-dapp-discovery);
   DEX swaps (use okx-dex-swap); viewing positions only (use okx-defi-portfolio);
   token prices (use okx-dex-market); competition (use okx-growth-competition).
-license: MIT
-metadata:
-  author: community
-  version: "1.0.0"
-  homepage: "https://github.com/KuaaMU/okx-yield-optimizer"
-  competition: "Agentic Trading Contest — Skill Quality Prize"
+version: "1.1.0"
+updated: 2026-05-07
 ---
 
-# Yield Optimizer — Cross-Protocol Stablecoin Yield Scanner & Auto-Rebalancer
+# Yield Optimizer v1.1 — Cross-Protocol Stablecoin Yield Scanner & Auto-Rebalancer
 
-Find the highest yield for your stablecoins across all DeFi protocols, and automatically rebalance when better opportunities appear.
+> This is a real DeFi optimization tool. Transactions are irreversible. It is recommended to test in Scan-Only Mode first.
 
-## Why This Skill Exists
+---
 
-Most DeFi users deposit into one protocol and forget about it. APY changes constantly — today's best rate on Aave might be surpassed by Morpho tomorrow. This skill automates the discovery and migration process:
+## Disclaimer
 
-1. **Scan** all available stablecoin lending yields across protocols
-2. **Compare** with your current positions
-3. **Recommend** migration when APY improvement exceeds threshold
-4. **Execute** the rebalance (withdraw → deposit) in one flow
-5. **Track** cumulative yield improvement over time
+**This strategy skill, parameter configuration, and all related documentation are provided solely for educational research and technical reference purposes. They do not constitute any form of investment advice, trading guidance, or financial recommendation.**
 
-**Data source**: All yield data, positions, and trade execution uses onchainOS CLI exclusively (`defi search`, `defi positions`, `defi deposit`, `defi redeem`). No external APIs.
+1. **High Risk Warning**: DeFi protocols carry smart contract risk. Funds may be lost due to exploits, bugs, or economic attacks. You may lose all deposited capital.
+2. **APY Is Not Guaranteed**: Yield rates change constantly. Displayed APYs are snapshots and do not guarantee future returns. Rates may drop to zero or become negative.
+3. **On-Chain Transactions Are Irreversible**: Once a rebalance transaction is confirmed on-chain, it cannot be undone. Double-check all parameters before execution.
+4. **Protocol Risk**: Even audited protocols (Aave, Morpho, Compound) can be exploited. Audits reduce but do not eliminate risk.
+5. **No Profit Guarantee**: Past APY performance does not guarantee future yields. Market conditions, protocol changes, and macro factors all affect returns.
+6. **Third-Party Dependency**: This skill depends on onchainos CLI and OKX API. Their availability and accuracy are beyond the skill author's control.
+7. **Regulatory Risk**: DeFi participation may be restricted in certain jurisdictions. Users must verify local compliance.
+8. **Assumption of Responsibility**: All rebalance decisions and their consequences are the sole responsibility of the user.
 
-## Trigger Scenarios
+**Recommendation**: For first-time use, run in Scan-Only Mode (`DRY_RUN = True`). Verify the yield data and recommendations before switching to Execute Mode.
 
-<MUST>
-Activate this skill when the user expresses ANY of these intents (English or Chinese):
+---
 
-**Direct triggers (high confidence):**
-- "optimize my yield" / "优化收益"
-- "find the best stablecoin APY" / "找最高稳定币APY"
-- "where should I deposit USDC" / "USDC存哪里利息最高"
-- "auto rebalance my DeFi" / "自动调仓"
-- "compare DeFi yields" / "收益对比"
-- "move my stables to higher APY" / "帮我把稳定币转到收益更高的地方"
-- "yield farming optimizer" / "收益优化器"
-- "maximize my stablecoin yield" / "最大化稳定币收益"
-- "稳定币收益优化" / "最高APY" / "哪里存USDT利息高"
-- "帮我找更好的收益" / "收益太低了帮我换"
+## File Structure
 
-**Indirect triggers (context-dependent):**
-- "my DeFi yield is too low" / "收益太低了"
-- "is there a better rate for USDC" / "USDC有没有更高的利率"
-- "rebalance my lending position"
-- "check all stablecoin rates" / "查看所有稳定币利率"
+```
+okx-yield-optimizer/
+├── SKILL.md                  ← This file (strategy documentation)
+├── config.py                 ← All adjustable parameters (modify only here, hot-reload)
+├── optimizer.py              ← Main scanner + rebalancer program
+├── dashboard.html            ← Web Dashboard UI (yield monitor)
+├── references/
+│   ├── protocol-matrix.md    ← Protocol safety tiers & risk assessment
+│   ├── rebalance-rules.md    ← Decision thresholds & gas optimization
+│   └── risk-criteria.md      ← Safety checks & emergency procedures
+├── scripts/
+│   └── apy_scanner.py        ← Standalone APY scanner (CLI tool)
+└── README.md
+```
 
-**Do NOT trigger on:**
-- "deposit 100 USDC to Aave" → route to okx-dapp-discovery
-- "swap USDC for ETH" → route to okx-dex-swap
-- "show my DeFi positions" → route to okx-defi-portfolio
-- "what is APY" → general question, no skill needed
-</MUST>
+---
 
-## Pre-flight Checks
+## Prerequisites
 
-Before running any command:
+### 1. Install onchainos CLI (>= 3.1.2)
 
-1. **Check wallet login**: `onchainos wallet status`. If `loggedIn: false` → route to okx-agentic-wallet login flow.
-2. **Determine stablecoins to optimize**: Ask user which stablecoins (USDC, USDT, DAI) and which chains. If unspecified, default to **USDC on all supported chains**.
-3. **Check current positions**: `onchainos defi positions --address <addr> --chains <chains>` to see existing DeFi deposits.
+```bash
+onchainos --version
+# If not installed: see README.md for installation instructions
+```
+
+### 2. Log in to Agentic Wallet (TEE Signing)
+
+```bash
+onchainos wallet login <your-email>
+onchainos wallet status
+# → loggedIn: true
+```
+
+> Agentic Wallet uses TEE secure enclave signing. Private keys never leave the secure enclave.
+
+### 3. No pip install Required
+
+This skill only depends on Python standard library + onchainos CLI. No third-party packages needed.
+
+---
+
+## AI Agent Startup Interaction Protocol
+
+> **When a user requests yield optimization, the AI Agent MUST follow this procedure. Do not skip directly to execution.**
+
+### Phase 1: Present Strategy Overview
+
+Show the user:
+
+```
+📈 Yield Optimizer v1.1 — Cross-Protocol Stablecoin Yield Scanner
+
+Scans USDC/USDT/DAI lending APY across Aave, Morpho, Compound, and 20+ protocols.
+Compares with your current DeFi positions and recommends rebalancing when APY improvement exceeds threshold.
+
+🧪 Current: Scan-Only Mode — no transactions executed, just analysis
+
+⚠️ Risk Notice: DeFi protocols carry smart contract risk. APYs change constantly. Past performance ≠ future results.
+
+Default parameters (adjustable in config.py):
+  Target tokens:    USDC, USDT, DAI
+  Scan chains:      All supported (Ethereum, Arbitrum, Base, X Layer, BSC, Polygon, Solana)
+  Min APY diff:     0.5% (absolute)
+  Min net benefit:  $1.00/year (after gas)
+  Max gas budget:   $50 per rebalance
+  Scan interval:    60 minutes
+  Protocol tier:    Tier 1 only (Aave, Morpho, Compound, Lido)
+```
+
+### Phase 2: User Profiling (Mandatory)
+
+Ask these questions **one at a time**, weaving into conversation:
+
+| # | Question | Determines | Default |
+|---|----------|-----------|---------|
+| Q1 | "Which stablecoins do you want to optimize?" | `TARGET_TOKENS` | USDC |
+| Q2 | "Which chains do you prefer?" | `TARGET_CHAINS` | All (with X Layer preference) |
+| Q3 | "What's your risk tolerance?" | `MIN_TVL`, `PROTOCOL_TIER` | Conservative |
+| Q4 | "How much are you optimizing?" | `MIN_REBALANCE_AMOUNT` | Auto-detect from positions |
+
+**Risk Preference Mapping:**
+
+| Preference | MIN_TVL | PROTOCOL_TIER | MIN_APY_DIFF | MAX_GAS_BUDGET |
+|------------|---------|---------------|-------------|----------------|
+| 🛡️ Conservative | $100M | Tier 1 only | 1.0% | $20 |
+| ⚖️ Default | $10M | Tier 1 + 2 | 0.5% | $50 |
+| 🔥 Aggressive | $1M | All audited | 0.3% | $100 |
+
+→ AI Agent writes these values to `config.py` after user confirms.
+
+### Phase 3: Mode Selection
+
+Present options:
+
+```
+Choose operating mode:
+
+A. 🔍 Scan-Only Mode (recommended default)
+   → Scan yields, compare positions, show recommendations
+   → No transactions executed
+   → Safe for first-time use
+
+B. 🔄 Auto-Rebalance Mode
+   → Scan + recommend + execute with your confirmation
+   → Each rebalance requires your explicit approval
+   → Uses real funds
+
+C. ⚡ Full Auto Mode
+   → Scan + execute automatically when threshold met
+   → No per-rebalance confirmation needed
+   → Session loss limits still active
+```
+
+**Option A** → Proceed to scan.
+
+**Option B** → Confirm with user:
+- "Auto-Rebalance will execute real transactions. Each one requires your approval. Continue?"
+- If confirmed, set `DRY_RUN = False`, `AUTO_EXECUTE = False` (requires user confirmation per rebalance)
+
+**Option C** → Double-confirm:
+- "⚠️ Full Auto Mode will execute rebalances without per-transaction confirmation. Session limits are active, but losses are irreversible. Confirm?"
+- Ask for total budget (USDC amount, range $100-$100,000)
+- Auto-calculate: `SESSION_STOP_USD = budget × 0.10`, `SESSION_LOSS_LIMIT_USD = budget × 0.05`
+- Show calculated config and confirm
+- Set `DRY_RUN = False`, `AUTO_EXECUTE = True`
+
+### Phase 4: Launch
+
+1. Write user preferences to `config.py`
+2. Check prerequisites: `onchainos --version`, `onchainos wallet status`
+3. Run initial scan: `python3 optimizer.py --scan-once`
+4. Show results with recommendations
+5. If Execute mode: "Would you like me to execute the top recommendation?"
+
+**Special Cases:**
+- User says "just run it" / "直接跑" → Launch with defaults (Scan-Only Mode), show Phase 1 overview first
+- Returning user → Remind of previous config, ask whether to reuse
+- User has no DeFi positions → "You don't have any stablecoin DeFi positions yet. Want me to find the best current yield for deposit?"
+
+---
+
+## Quick Start
+
+```bash
+# 1. Confirm onchainos is logged in
+onchainos wallet status
+
+# 2. Run single scan (safe, no execution)
+python3 optimizer.py --scan-once
+
+# 3. Start continuous monitoring
+python3 optimizer.py
+
+# 4. Open Dashboard
+open http://localhost:3250
+
+# 5. Stop
+pkill -f optimizer.py
+```
+
+> First launch defaults to `DRY_RUN = True` (Scan-Only). Change in `config.py` to enable execution.
+
+---
 
 ## Core Workflow
 
@@ -81,168 +215,128 @@ Before running any command:
 ```bash
 # Scan USDC yields across all protocols
 onchainos defi search --token USDC --product-group SINGLE_EARN
-
-# Scan USDT yields
-onchainos defi search --token USDT --product-group SINGLE_EARN
-
-# Scan lending-specific yields (Aave, Morpho, Compound)
 onchainos defi search --token USDC --product-group LENDING
+
+# Repeat for USDT and DAI per config.TARGET_TOKENS
 ```
 
-**Why these commands**: `defi search` queries the OKX DeFi aggregator which covers 20+ protocols across 10+ chains. Using `SINGLE_EARN` catches savings/vaults; using `LENDING` catches lending-specific products. Running both ensures complete coverage.
+**Why both SINGLE_EARN and LENDING**: SINGLE_EARN catches savings/vaults; LENDING catches lending-specific products. Running both ensures complete coverage.
 
-**Scan scope** (MUST scan all of these):
+**For each result, extract**: `investmentId`, `platformName`, `rate` (APY), `tvl`, `chainIndex`
 
-| Token | Product Groups | Reason |
-|-------|---------------|--------|
-| USDC | SINGLE_EARN, LENDING | Most liquid stablecoin |
-| USDT | SINGLE_EARN, LENDING | Second most liquid |
-| DAI | SINGLE_EARN, LENDING | DeFi-native stablecoin |
+**Fallback**: If `defi search` fails, try `onchainos defi list --page-num 1` for top yields without filters.
 
-**For each result, extract**:
-- `investmentId` — product identifier
-- `platformName` — protocol name (Aave V3, Morpho, Compound V3, etc.)
-- `rate` — current APY (decimal, e.g. `0.045` = 4.5%)
-- `tvl` — total value locked (safety indicator)
-- `chainIndex` — which chain
+### Step 2 — Rank and Filter
 
-### Step 2 — Rank and Filter Results
+Apply safety filters (see `references/risk-criteria.md`):
+- TVL ≥ `config.MIN_TVL` (default $10M)
+- Protocol in approved tier list
+- `isInvestable = true` (from `defi detail`)
+- No anomaly flags (APY > 200% = suspicious)
 
-After scanning, build a ranked yield table. Apply safety filters before ranking.
-
-**Safety filters** (see `references/risk-criteria.md` for full rules):
-- TVL ≥ $10M (low TVL = higher risk)
-- Protocol must be audited (Aave, Morpho, Compound, Lido = pre-approved)
-- No unaudited or anonymous protocols
-
-**Ranking**: Sort by APY descending within each token category.
-
-**Output format** (MUST follow this template):
-
-```
-📊 Stablecoin Yield Scan — {timestamp}
-
-{token} Yields (Top 10):
-
-| Rank | Protocol | Chain | APY | TVL | Investment ID |
-|------|----------|-------|-----|-----|---------------|
-| 1 | {protocol} | {chain} | {apy}% | ${tvl} | {id} |
-| 2 | ... | ... | ... | ... | ... |
-```
+Sort by APY descending within each token category.
 
 ### Step 3 — Compare with Current Positions
 
 ```bash
-# Get current DeFi positions
-onchainos defi positions --address <addr> --chains ethereum,bsc,arbitrum,base,solana
-
-# For each position with stablecoins, get detailed APY
+onchainos defi positions --address <addr> --chains <chains>
 onchainos defi position-detail --address <addr> --chain <chain> --platform-id <id>
 ```
 
-**Why this two-step approach**: `defi positions` gives an overview; `position-detail` gives the exact APY per position. We need the exact APY to calculate improvement potential.
-
-**Comparison logic**:
-
 For each current stablecoin position:
-1. Note current APY (from `position-detail.apy`)
-2. Find the best available APY from Step 2 (same token, same or different chain)
-3. Calculate APY improvement: `best_apy - current_apy`
-4. If improvement ≥ threshold → flag as rebalance candidate
-
-**Rebalance threshold** (from `references/rebalance-rules.md`):
-- Minimum APY improvement: **0.5%** (absolute, not relative)
-- This means if current APY is 3.0%, only recommend migration if best available is ≥ 3.5%
+1. Note current APY from `position-detail.apy`
+2. Find best available APY from Step 2 (same token)
+3. Calculate: `apy_improvement = best_apy - current_apy`
+4. Calculate: `extra_yield_usd = position_value × (apy_improvement / 100)`
+5. Estimate gas cost per chain (see `references/rebalance-rules.md`)
+6. Calculate: `net_benefit = extra_yield_usd - gas_cost`
 
 ### Step 4 — Generate Recommendation
 
-If rebalance candidates exist, present a structured recommendation:
+Only recommend if ALL conditions met:
+- `apy_improvement >= config.MIN_APY_DIFF` (default 0.5%)
+- `net_benefit >= config.MIN_NET_BENEFIT` (default $1.00)
+- Target protocol passes safety checks
+- No pending transactions in wallet
 
-```
-🔄 Rebalance Recommendation
-
-Current Position:
-  • {token} in {protocol} on {chain}: {current_apy}% APY
-  • Value: ${value}
-
-Recommended Migration:
-  • Move to {best_protocol} on {best_chain}: {best_apy}% APY
-  • APY Improvement: +{improvement}% (from {current}% to {best}%)
-  • Estimated additional yield per year: ${extra_yield}
-  • Gas cost: ~${gas_cost} ({chain} has {gas_note})
-
-Net Benefit (annual): ${net_benefit}
-
-Would you like me to execute this rebalance?
-```
-
-**Gas cost estimation**:
-- X Layer: $0 (zero gas) — always recommend for rebalance
-- Ethereum: ~$5-20 per transaction (2 txs needed: withdraw + deposit)
-- Arbitrum/Base: ~$0.10-0.50 per transaction
-- Solana: ~$0.01-0.05 per transaction
-
-**Net benefit calculation**: `extra_yield - gas_cost`. If net benefit < $1, recommend waiting.
-
-### Step 5 — Execute Rebalance (Only with User Confirmation)
+### Step 5 — Execute Rebalance (Execute Mode Only)
 
 <NEVER>
-NEVER execute rebalance without explicit user confirmation. Show the recommendation first, wait for "yes" / "go ahead" / "execute" / "执行" / "调仓".
+NEVER execute without user confirmation (unless Full Auto Mode with explicit user opt-in).
+NEVER execute if `DRY_RUN = True`.
+NEVER execute if session loss limit is reached.
+NEVER execute more than `config.MAX_DAILY_REBALANCES` per day (default 5).
 </NEVER>
 
-**Rebalance flow** (2 transactions: withdraw + deposit):
+**Rebalance flow** (2 transactions):
 
 ```bash
 # 5a. Withdraw from current protocol
-onchainos defi redeem \
-  --id <current_investment_id> \
-  --address <wallet> \
-  --chain <current_chain> \
-  --ratio 1 \
-  --user-input '[{"tokenAddress":"<token_addr>","chainIndex":"<chain_id>","coinAmount":"<amount>"}]'
+onchainos defi redeem --id <current_id> --address <wallet> --chain <chain> --ratio 1 \
+  --user-input '[{"tokenAddress":"<addr>","chainIndex":"<id>","coinAmount":"<amount>"}]'
 
-# → Returns dataList with WITHDRAW calldata
-# → Sign and broadcast via wallet contract-call
-
-# 5b. Wait for withdrawal confirmation (check with wallet history)
+# 5b. Wait for confirmation
 onchainos wallet history --chain <chain> --limit 1
 
-# 5c. Get deposit parameters for target protocol
-onchainos defi prepare --investment-id <target_investment_id>
+# 5c. Get deposit parameters
+onchainos defi prepare --investment-id <target_id>
 
 # 5d. Deposit into new protocol
-onchainos defi deposit \
-  --investment-id <target_investment_id> \
-  --address <wallet> \
-  --user-input '[{"tokenAddress":"<token_addr>","chainIndex":"<chain_id>","coinAmount":"<amount>"}]'
-
-# → Returns dataList with DEPOSIT calldata
-# → Sign and broadcast
+onchainos defi deposit --investment-id <target_id> --address <wallet> \
+  --user-input '[{"tokenAddress":"<addr>","chainIndex":"<id>","coinAmount":"<amount>"}]'
 ```
 
-**Important execution notes**:
-- Execute `dataList` entries strictly in array order (APPROVE before DEPOSIT)
-- If any step fails, STOP — do not continue
-- On X Layer, transactions are near-instant; on Ethereum, wait ~15s between steps
-- Report each transaction hash to user as it completes
+Execute `dataList` entries strictly in order. If any step fails, STOP.
 
-### Step 6 — Track Yield Improvement
+### Step 6 — Track and Report
 
-After successful rebalance, record the migration for future reporting:
+Record migration in `optimizer_log.json`:
+- Timestamp, old protocol/APY, new protocol/APY, amount, APY improvement
+- Transaction hashes for both steps
+- Estimated annual yield improvement
 
-```
-✅ Rebalance Complete!
+---
 
-From: {old_protocol} on {old_chain} ({old_apy}%)
-To: {new_protocol} on {new_chain} ({new_apy}%)
-Amount: ${amount} {token}
-APY Improvement: +{improvement}%
-Estimated additional annual yield: ${extra_yield}
+## Session Risk Control
 
-Transaction: {txHash}
+| Control | Default | Config Key | Description |
+|---------|---------|-----------|-------------|
+| Max daily rebalances | 5 | `MAX_DAILY_REBALANCES` | Prevents over-trading |
+| Session stop loss | 10% of portfolio | `SESSION_STOP_USD` | Hard stop — pause all activity |
+| Session loss limit | 5% of portfolio | `SESSION_LOSS_LIMIT_USD` | Soft pause — require manual resume |
+| Min rebalance amount | $100 | `MIN_REBALANCE_AMOUNT` | Below this, gas eats benefit |
+| Max single rebalance | 90% of position | `MAX_REBALANCE_RATIO` | Keep 10% buffer |
+| Cooldown between rebalances | 60 minutes | `REBALANCE_COOLDOWN_SEC` | Prevent rapid-fire trading |
 
-I'll continue monitoring yields and alert you if a better opportunity appears.
-```
+**When session stop is triggered:**
+1. Stop all automated activity
+2. Notify user: "⚠️ Session stop triggered. Daily rebalance limit reached / loss limit hit."
+3. Require manual `config.SESSION_PAUSED = False` to resume
+
+---
+
+## Parameter Tuning
+
+**All adjustable parameters are in `config.py`** — no need to modify `optimizer.py`.
+
+| Need | Modify in `config.py` |
+|------|----------------------|
+| Pause/Resume | `SESSION_PAUSED = True/False` |
+| Scan-Only/Execute mode | `DRY_RUN = True/False` |
+| Target stablecoins | `TARGET_TOKENS = ["USDC", "USDT", "DAI"]` |
+| Target chains | `TARGET_CHAINS = ["ethereum", "arbitrum", "base", "xlayer"]` |
+| Min APY improvement | `MIN_APY_DIFF = 0.5` (percent) |
+| Min net benefit | `MIN_NET_BENEFIT = 1.0` (USD/year) |
+| Protocol safety tier | `PROTOCOL_TIER = 1` (1=Tier1 only, 2=Tier1+2, 3=All audited) |
+| Min TVL threshold | `MIN_TVL = 10_000_000` (USD) |
+| Max daily rebalances | `MAX_DAILY_REBALANCES = 5` |
+| Scan interval | `SCAN_INTERVAL_SEC = 3600` (1 hour) |
+| Dashboard port | `DASHBOARD_PORT = 3250` |
+| Auto-execute | `AUTO_EXECUTE = False` (requires Full Auto Mode) |
+
+Changes take effect via hot-reload — no restart needed.
+
+---
 
 ## Output Templates
 
@@ -250,37 +344,39 @@ I'll continue monitoring yields and alert you if a better opportunity appears.
 
 ```
 📊 Stablecoin Yield Scan — {date} {time} (UTC+8)
+Mode: Scan-Only | Risk: {risk_level}
 
-USDC Yields:
-| # | Protocol | Chain | APY | TVL | ID |
-|---|----------|-------|-----|-----|-----|
-| 1 | {p} | {c} | {a}% | ${t} | {id} |
-| ... | ... | ... | ... | ... | ... |
+{token} Yields (Top {n}):
+| # | Protocol | Chain | APY | TVL | Safety |
+|---|----------|-------|-----|-----|--------|
+| 1 | {p} | {c} | {a}% | ${t} | ✅/⚠️ |
+| 2 | ... | ... | ... | ... | ... |
 
-USDT Yields:
-| # | Protocol | Chain | APY | TVL | ID |
-|---|----------|-------|-----|-----|-----|
-| 1 | {p} | {c} | {a}% | ${t} | {id} |
-| ... | ... | ... | ... | ... | ... |
+Your Current Positions:
+| Token | Protocol | Chain | APY | Value |
+|-------|----------|-------|-----|-------|
+| {t} | {p} | {c} | {a}% | ${v} |
 
-💡 Best overall: {protocol} on {chain} — {token} at {apy}% APY
+🔄 Rebalance Opportunities:
+| From | To | APY Diff | Extra/Year | Gas | Net | Recommended |
+|------|----|----------|------------|-----|-----|-------------|
+| {old} | {new} | +{d}% | ${e} | ${g} | ${n} | ✅/❌ |
 ```
 
-### Rebalance Recommendation
+### Rebalance Confirmation
 
 ```
-🔄 Rebalance Opportunity Found!
+🔄 Rebalance Ready to Execute
 
-Your current: {token} in {protocol} ({chain}) — {current_apy}%
-Best available: {token} in {best_protocol} ({best_chain}) — {best_apy}%
-Improvement: +{diff}% APY
-
-On $10,000, this means ~${extra_per_year}/year additional yield.
-Gas cost: {gas_info}
+📤 Withdraw: ${amount} {token} from {protocol} ({chain}) — {old_apy}%
+📥 Deposit: ${amount} {token} to {protocol} ({chain}) — {new_apy}%
+📈 APY Improvement: +{improvement}%
+💰 Estimated additional yield: ${extra}/year
+⛽ Gas cost: ${gas} ({chain})
 
 Net annual benefit: ${net_benefit}
 
-Shall I execute the rebalance?
+Confirm rebalance? (yes/no)
 ```
 
 ### Rebalance Result
@@ -288,109 +384,37 @@ Shall I execute the rebalance?
 ```
 ✅ Rebalance Complete!
 
-📤 Withdrew: ${amount} {token} from {old_protocol} ({old_apy}%)
-📥 Deposited: ${amount} {token} to {new_protocol} ({new_apy}%)
+📤 Withdrew: ${amount} from {old_protocol} ({old_apy}%)
+📥 Deposited: ${amount} to {new_protocol} ({new_apy}%)
 📈 APY Improvement: +{improvement}%
 
 Tx 1 (Withdraw): {txHash1}
 Tx 2 (Deposit): {txHash2}
 
 Estimated additional annual yield: ${extra}/year
+Dashboard: http://localhost:3250
 ```
 
-## Risk Controls
-
-<NEVER>
-- NEVER rebalance without explicit user confirmation
-- NEVER recommend protocols with TVL < $10M
-- NEVER recommend unaudited or anonymous protocols
-- NEVER execute rebalance if net annual benefit < $1 after gas costs
-- NEVER rebalance more than 90% of a position (keep 10% buffer)
-</NEVER>
-
-<MUST>
-- MUST scan ALL available yields before recommending (not just first result)
-- MUST show gas cost estimation alongside APY improvement
-- MUST use X Layer when possible (zero gas = rebalance cost is $0)
-- MUST check protocol safety (see references/risk-criteria.md)
-- MUST report each transaction hash as it completes
-- MUST remind user: "This is a self-custody wallet — all on-chain transactions are irreversible"
-</MUST>
+---
 
 ## Error Handling
 
 | Error | Response |
 |-------|----------|
-| No yields found for token | "No DeFi products found for {token}. Try a different stablecoin." |
-| All yields below threshold | "Current yields are within {threshold}% of your position. No rebalance recommended at this time." |
-| Withdrawal fails | "Withdrawal from {protocol} failed: {error}. Your funds are safe — please try again." |
-| Deposit fails after withdrawal | "Deposit failed: {error}. Your {token} is now in your wallet. You can retry the deposit manually." |
+| No yields found | "No DeFi products found for {token}. Try a different stablecoin or chain." |
+| All yields below threshold | "Current yields are within {threshold}% of your position. No rebalance recommended." |
+| Withdrawal fails | "Withdrawal from {protocol} failed: {error}. Your funds are safe." |
+| Deposit fails after withdrawal | "Deposit failed. Your {token} is in your wallet. Retry manually." |
+| Session stop triggered | "⚠️ Session stopped. Daily limit or loss limit reached. Resume in config.py." |
+| Protocol anomaly detected | "⚠️ {protocol} APY anomaly detected ({apy}%). Skipping for safety." |
 | User not logged in | Route to okx-agentic-wallet login flow. |
-| Region restriction | "Service is not available in your region." |
 
-## Examples
-
-### Example 1: "Where should I deposit my USDC for the best yield?"
-
-```
-Agent: Let me scan all available USDC yields across DeFi protocols.
-
-[Runs: onchainos defi search --token USDC --product-group SINGLE_EARN]
-[Runs: onchainos defi search --token USDC --product-group LENDING]
-
-Agent: Here are the top USDC yields right now:
-
-📊 USDC Yields — 2026-05-07 22:30 (UTC+8)
-
-| # | Protocol | Chain | APY | TVL |
-|---|----------|-------|-----|-----|
-| 1 | Morpho V1 | Ethereum | 8.2% | $1.2B |
-| 2 | Aave V3 | Ethereum | 4.5% | $3.6B |
-| 3 | Compound V3 | Base | 3.8% | $890M |
-| 4 | Aave V3 | Arbitrum | 3.2% | $450M |
-
-💡 Best option: Morpho V1 on Ethereum — 8.2% APY, $1.2B TVL
-
-Would you like me to deposit, or would you like to see a comparison with your current positions?
-```
-
-### Example 2: "Optimize my yield" (with existing positions)
-
-```
-Agent: Let me check your current DeFi positions and compare with available yields.
-
-[Runs: onchainos defi positions --address <addr> --chains ethereum,arbitrum,base]
-[Runs: onchainos defi position-detail for each stablecoin position]
-
-Agent: Found your positions:
-• 5,000 USDC in Aave V3 (Ethereum) — 3.2% APY
-• 2,000 USDT in Compound V3 (Base) — 2.8% APY
-
-Scanning for better yields...
-
-[Runs: onchainos defi search for USDC and USDT]
-
-🔄 Rebalance Opportunities:
-
-1. USDC: Aave (3.2%) → Morpho V1 (8.2%) on Ethereum
-   Improvement: +5.0% APY = ~$250/year on $5,000
-   Gas: ~$8 (Ethereum)
-   Net benefit: ~$242/year ✅
-
-2. USDT: Compound (2.8%) → Aave V3 (4.1%) on Base
-   Improvement: +1.3% APY = ~$26/year on $2,000
-   Gas: ~$0.20 (Base)
-   Net benefit: ~$25.80/year ✅
-
-Shall I execute one or both rebalances?
-```
+---
 
 ## Competition Tips
 
-When participating in the Agentic Trading Contest:
-
-1. **Yield optimization counts as DeFi activity** — deposits/withdrawals generate on-chain volume
-2. **X Layer has zero gas** — rebalance as often as needed without cost
-3. **Stablecoin-to-stablecoin swaps DON'T count** for PnL — but deposits/withdrawals DO count for volume
-4. **Maintain $100+ balance** — required for participation prize
-5. **Frequent rebalancing** on zero-gas chains can help hit the $1,000 volume threshold
+1. **X Layer = zero gas** → Rebalance as often as needed, no cost
+2. **DeFi deposits/withdrawals count** as on-chain activity for competition volume
+3. **Maintain $100+ balance** for participation prize eligibility
+4. **Frequent rebalancing** on zero-gas chains helps hit $1,000 volume threshold
+5. **Only risk level ≤ 2 tokens** count for competition PnL

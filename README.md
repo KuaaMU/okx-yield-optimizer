@@ -11,6 +11,7 @@ Cross-protocol stablecoin yield scanner and auto-rebalancer. Find the highest AP
 3. **Calculates** net benefit (APY improvement minus gas costs)
 4. **Recommends** migration when improvement exceeds threshold (0.5%+ APY, $1+ net benefit)
 5. **Executes** rebalance (withdraw → deposit) via `defi redeem` + `defi deposit`
+6. **Dashboard** web UI on `http://localhost:3250` for real-time monitoring
 
 ## Quick Start
 
@@ -21,33 +22,38 @@ curl -sL https://github.com/okx/onchainos-skills/releases/download/v3.1.2/onchai
 # 2. Login to Agentic Wallet
 onchainos wallet login your@email.com
 
-# 3. Tell your agent:
-"Optimize my stablecoin yield"
-"Where should I deposit USDC for the best APY?"
-"帮我找最高的稳定币收益"
+# 3. Run a scan
+python3 optimizer.py --scan-once
+
+# 4. Start continuous monitoring + dashboard
+python3 optimizer.py
+# Open http://localhost:3250
 ```
 
-## Architecture
+## File Structure
 
 ```
 okx-yield-optimizer/
-├── SKILL.md                        # Agent instructions (14KB)
-├── README.md                       # This file
+├── SKILL.md                        # Agent instructions (15KB)
+├── config.py                       # All tunable parameters (hot-reload)
+├── optimizer.py                    # Main program: scanner + rebalancer + dashboard
+├── dashboard.html                  # Web Dashboard UI
 ├── references/
 │   ├── protocol-matrix.md          # Protocol safety matrix & risk tiers
 │   ├── rebalance-rules.md          # Decision thresholds & gas optimization
 │   └── risk-criteria.md            # Safety checks & emergency procedures
-└── scripts/
-    └── apy_scanner.py              # APY scan + comparison + rebalance detection
+├── scripts/
+│   └── apy_scanner.py              # Standalone APY scanner (CLI tool)
+└── README.md                       # This file
 ```
 
-## Core Flow
+## CLI Usage
 
-```
-Scan Yields → Compare Positions → Calculate Benefit → Recommend → Execute
-  (defi       (defi positions +    (net benefit =     (show user   (defi redeem
-   search)     position-detail)     extra yield -      the math)    + deposit)
-                                                          gas cost)
+```bash
+python3 optimizer.py --scan-once      # Single scan, print results, exit
+python3 optimizer.py                  # Continuous monitoring + web dashboard
+python3 optimizer.py --no-dashboard   # Continuous monitoring, no web UI
+python3 optimizer.py -v               # Verbose output
 ```
 
 ## Key Features
@@ -59,8 +65,10 @@ Scan Yields → Compare Positions → Calculate Benefit → Recommend → Execut
 | Multi-chain | Ethereum, Arbitrum, Base, BSC, Polygon, Solana, X Layer |
 | Gas-aware decisions | Net benefit = APY gain - gas cost |
 | Safety filters | TVL ≥ $10M, audited protocols only, anomaly detection |
-| Rate history | `defi rate-chart` for APY trend analysis |
 | Zero-gas optimization | X Layer rebalancing at $0 cost |
+| Web dashboard | Real-time yield monitoring, position tracking, rebalance execution |
+| Hot-reload config | Change parameters in config.py, no restart needed |
+| Session risk controls | Daily limits, stop-loss, cooldown between rebalances |
 
 ## Why This Skill?
 
@@ -72,15 +80,15 @@ OKX Plugin Store has individual protocol plugins (Aave, Morpho, Compound) that d
 
 | AI Criterion | Points | How This Skill Scores |
 |-------------|--------|----------------------|
-| Structure & Metadata | 25 | Clean YAML, 3 references, controlled SKILL.md size |
+| Structure & Metadata | 25 | Clean YAML, 3 references, 15KB SKILL.md |
 | Trigger Quality | 25 | 15+ trigger expressions EN/ZH, clear exclusions |
-| Instruction Quality | 30 | 6-step flow with reasoning, 2 examples, output templates |
+| Instruction Quality | 30 | 6-step flow with reasoning, 2 examples, Iron Rules |
 | Execution Efficiency | 20 | CLI-native, scriptable scanner, error handling |
 
 | Manual Criterion | How This Skill Scores |
 |-----------------|----------------------|
 | Executability | End-to-end: scan → compare → recommend → execute |
-| Effectiveness | APY improvement is directly measurable (e.g., 3.2% → 8.2%) |
+| Effectiveness | APY improvement directly measurable (e.g., 3.2% → 8.2%) |
 | Innovation | First cross-protocol yield optimizer in OnchainOS ecosystem |
 
 ## Competition Compatibility

@@ -49,16 +49,7 @@ DeFi yield rates vary wildly across protocols and chains — Aave on Ethereum mi
 
 ## Disclaimer
 
-**For educational research and technical reference only. Not investment advice.**
-
-1. DeFi protocols carry smart contract risk — you may lose all deposited capital
-2. APY rates change constantly — displayed rates are snapshots, not guarantees
-3. On-chain transactions are irreversible — double-check before execution
-4. Even audited protocols can be exploited
-5. Past performance does not guarantee future yields
-6. This skill depends on onchainos CLI — its availability is beyond our control
-
-**Recommendation**: First-time use → Scan-Only Mode (`DRY_RUN = True`).
+**For educational research only. Not investment advice.** DeFi protocols carry smart contract risk — you may lose all deposited capital. APY rates change constantly. On-chain transactions are irreversible. Even audited protocols can be exploited. First-time use → Scan-Only Mode (`DRY_RUN = True`).
 
 ---
 
@@ -108,14 +99,7 @@ Compares with your positions, recommends rebalancing when APY improvement exceed
 
 ### Phase 2: User Profiling (Mandatory)
 
-Ask **one at a time**: Q1 target tokens (default USDC), Q2 chains (default all), Q3 risk tolerance, Q4 amount.
-
-Risk presets:
-- 🛡️ Conservative: $100M TVL, Tier1, 1.0% diff, $20 gas
-- ⚖️ Default: $10M, Tier1+2, 0.5%, $50
-- 🔥 Aggressive: $1M, all audited, 0.3%, $100
-
-→ Write chosen values to `config.py` after user confirms.
+Ask **one at a time**: Q1 target tokens (default USDC), Q2 chains (default all), Q3 risk tolerance (Conservative/Default/Aggressive), Q4 amount. Write to `config.py` after confirm.
 
 ### Phase 3: Mode Selection
 
@@ -306,28 +290,16 @@ Your Positions:
 ```
 Agent: Let me scan USDC yields across all DeFi protocols.
 
-[Runs: onchainos defi search --token USDC --product-group SINGLE_EARN]
-[Runs: onchainos defi search --token USDC --product-group LENDING]
-[Filters: TVL ≥ $10M, APY < 200%, approved protocols only]
+[Runs: onchainos defi search --token USDC --product-group SINGLE_EARN/LENDING]
+[Filters: TVL ≥ $10M, APY < 200%, approved protocols]
 
-Agent: Here are the top USDC yields right now:
-
-📊 Stablecoin Yield Scan — 2026-05-09 01:00 (UTC+8)
-Mode: Scan-Only
-
-USDC Yields (Top 5):
+📊 USDC Yields (Top 5):
   1. Aave V3 (Avalanche) — 6.35% APY, $75.9M TVL ✅
   2. Kamino (Solana)      — 5.83% APY, $153.8M TVL ✅
   3. Syrup (Ethereum)     — 5.07% APY, $1.2B TVL ✅
-  4. Fluid (Ethereum)     — 4.53% APY, $198.0M TVL ✅
-  5. Jupiter (Solana)     — 4.35% APY, $431.9M TVL ✅
 
-Your current USDC is on Aave V3 (Ethereum) earning 2.10% APY.
-Best option: Aave V3 (Avalanche) at 6.35% — that's +4.25% improvement.
-
-On a $500 position, that's an extra $21.25/year.
-Gas cost: ~$0.20 (Arbitrum→Avalanche bridge).
-Net benefit: ~$21/year. ✅ Recommended.
+Your USDC on Aave V3 (Ethereum): 2.10% APY.
+Best: Aave V3 (Avalanche) at 6.35% → +4.25%, extra $21.25/yr, gas $0.20, net +$21/yr ✅
 
 Would you like me to execute the rebalance?
 ```
@@ -337,30 +309,19 @@ Would you like me to execute the rebalance?
 ```
 Agent: Scanning yields for USDC, USDT, and DAI across all chains.
 
-[Runs full scan for all 3 tokens]
-[Runs: onchainos defi positions --address <wallet> --chains ethereum,arbitrum,base,xlayer,bsc,polygon,solana]
+[Runs full scan + onchainos defi positions]
 
-Agent: Found 3 current positions:
+Agent: Found 3 positions:
   • USDC on Aave V3 (Ethereum): $500 at 2.10% APY
   • USDT on Compound (Ethereum): $300 at 1.85% APY
   • DAI on Spark (Ethereum): $200 at 2.64% APY
 
 🔄 Rebalance Opportunities:
+1. USDC → Kamino (Solana): 2.10% → 5.83% (+3.73%), Net +$18.61/yr ✅
+2. USDT → Aave V3 (Avalanche): 1.85% → 7.20% (+5.35%), Net +$15.85/yr ✅
+3. DAI → Aave V3 (Ethereum): 2.64% → 2.84% (+0.20%), Net -$19.60 ❌ (gas too high)
 
-1. USDC: Aave V3 (Ethereum) → Kamino (Solana)
-   APY: 2.10% → 5.83% (+3.73%)
-   Extra/year: $18.65 | Gas: $0.04 | Net: $18.61/year ✅
-
-2. USDT: Compound (Ethereum) → Aave V3 (Avalanche)
-   APY: 1.85% → 7.20% (+5.35%)
-   Extra/year: $16.05 | Gas: $0.20 | Net: $15.85/year ✅
-
-3. DAI: Spark (Ethereum) → Aave V3 (Ethereum)
-   APY: 2.64% → 2.84% (+0.20%)
-   Extra/year: $0.40 | Gas: $20.00 | Net: -$19.60 ❌
-
-Rebalance #1 and #2 are recommended. #3 is not worth it.
-Which would you like to execute?
+#1 and #2 recommended. #3 not worth it. Which to execute?
 ```
 
 ### Example 3 (Negative): User says "帮我存 1 ETH 到 Aave"
